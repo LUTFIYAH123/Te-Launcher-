@@ -29,8 +29,6 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      # Supports either a project committed at repository root,
-      # or a ZIP archive containing the Android project.
       - name: Locate Android project
         id: project
         shell: bash
@@ -46,23 +44,22 @@ jobs:
               DEST="$RUNNER_TEMP/te-launcher-extracted/$(basename "$archive" .zip)"
               mkdir -p "$DEST"
               unzip -q "$archive" -d "$DEST"
-
               candidate="$(find "$DEST" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
               if [[ -n "$candidate" ]]; then
                 FOUND="$(dirname "$candidate")"
                 break
               fi
-            done < <(find . -maxdepth 3 -type f -iname '*.zip' -print0 | sort -z)
+            done < <(find . -maxdepth 4 -type f -iname '*.zip' -print0 | sort -z)
 
             if [[ -z "$FOUND" ]]; then
-              echo "ERROR: No Android Gradle project found. Commit the project files or upload a ZIP containing settings.gradle(.kts)." >&2
+              echo "ERROR: Android Gradle project not found. Commit project files or upload a ZIP containing settings.gradle(.kts)." >&2
               exit 1
             fi
             PROJECT_DIR="$FOUND"
           fi
 
           if [[ ! -f "$PROJECT_DIR/app/build.gradle" && ! -f "$PROJECT_DIR/app/build.gradle.kts" ]]; then
-            echo "ERROR: Android app module not found in $PROJECT_DIR" >&2
+            echo "ERROR: app module not found in $PROJECT_DIR" >&2
             exit 1
           fi
 
@@ -79,7 +76,6 @@ jobs:
             echo "ERROR: ANDROID_KEYSTORE_BASE64 secret is missing." >&2
             exit 1
           fi
-
           KEYSTORE_PATH="$RUNNER_TEMP/te-launcher-release.jks"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
@@ -98,18 +94,35 @@ jobs:
           test -n "$ANDROID_KEY_PASSWORD"
           gradle --no-daemon assembleRelease
 
-      - name: Verify APK
+      - name: Find and verify APK
         id: apk
         working-directory: ${{ steps.project.outputs.dir }}
+        shell: bash
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/release/app-release.apk"
-          if [[ ! -s "$APK" ]]; then
-            echo "ERROR: Release APK was not generated at $APK" >&2
+
+          echo "Searching generated APK files..."
+          find . -type f -path '*/build/outputs/*' -iname '*.apk' -print || true
+
+          APK="$(find . -type f -path '*/build/outputs/apk/*' -iname '*.apk' \
+            ! -iname '*androidtest*' ! -iname '*test*' -print -quit)"
+
+          if [[ -z "$APK" ]]; then
+            echo "ERROR: No APK was found after assembleRelease."
+            echo "Build output directory listing:"
+            find . -type f -path '*/build/outputs/*' -print || true
             exit 1
           fi
+
           mkdir -p "$RUNNER_TEMP/release-output"
           cp "$APK" "$RUNNER_TEMP/release-output/TE-Launcher-release.apk"
+
+          if [[ ! -s "$RUNNER_TEMP/release-output/TE-Launcher-release.apk" ]]; then
+            echo "ERROR: APK copy is empty."
+            exit 1
+          fi
+
+          echo "Found APK: $APK"
           echo "path=$RUNNER_TEMP/release-output/TE-Launcher-release.apk" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK build artifact
@@ -128,7 +141,6 @@ jobs:
           body: |
             TE Launcher signed Android Release APK.
 
-            Install the APK on a compatible Android device.
             Minimum Android version: Android 8.0 (API 26).
           files: ${{ steps.apk.outputs.path }}
           make_latest: true
