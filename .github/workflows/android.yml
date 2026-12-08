@@ -24,6 +24,13 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android Build Tools
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -35,50 +42,69 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ -f "settings.gradle" || -f "settings.gradle.kts" ]]; then
+          if [[ -f settings.gradle || -f settings.gradle.kts ]]; then
             PROJECT_DIR="."
           else
-            mkdir -p "$RUNNER_TEMP/te-launcher-extracted"
+            mkdir -p "$RUNNER_TEMP/extracted"
             FOUND=""
+
             while IFS= read -r -d '' archive; do
-              DEST="$RUNNER_TEMP/te-launcher-extracted/$(basename "$archive" .zip)"
+              DEST="$RUNNER_TEMP/extracted/$(basename "$archive" .zip)"
               mkdir -p "$DEST"
               unzip -q "$archive" -d "$DEST"
-              candidate="$(find "$DEST" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+
+              candidate=$(find "$DEST" -type f \
+                \( -name settings.gradle -o -name settings.gradle.kts \) \
+                -print -quit)
+
               if [[ -n "$candidate" ]]; then
-                FOUND="$(dirname "$candidate")"
+                FOUND=$(dirname "$candidate")
                 break
               fi
-            done < <(find . -maxdepth 4 -type f -iname '*.zip' -print0 | sort -z)
+            done < <(find . -maxdepth 4 -type f -iname '*.zip' -print0)
 
             if [[ -z "$FOUND" ]]; then
-              echo "ERROR: Android Gradle project not found. Commit project files or upload a ZIP containing settings.gradle(.kts)." >&2
+              echo "Android Gradle project not found."
               exit 1
             fi
+
             PROJECT_DIR="$FOUND"
           fi
 
-          if [[ ! -f "$PROJECT_DIR/app/build.gradle" && ! -f "$PROJECT_DIR/app/build.gradle.kts" ]]; then
-            echo "ERROR: app module not found in $PROJECT_DIR" >&2
+          if [[ ! -f "$PROJECT_DIR/app/build.gradle.kts" && \
+                ! -f "$PROJECT_DIR/app/build.gradle" ]]; then
+            echo "App module not found."
             exit 1
           fi
 
           echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Using Android project at: $PROJECT_DIR"
 
-      - name: Decode release keystore
+      - name: Decode and validate release keystore
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [[ -z "${KEYSTORE_BASE64:-}" ]]; then
-            echo "ERROR: ANDROID_KEYSTORE_BASE64 secret is missing." >&2
-            exit 1
-          fi
+
+          test -n "$KEYSTORE_BASE64"
+          test -n "$KEYSTORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
+
           KEYSTORE_PATH="$RUNNER_TEMP/te-launcher-release.jks"
+
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+
           test -s "$KEYSTORE_PATH"
+
+          keytool -list \
+            -keystore "$KEYSTORE_PATH" \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -alias "$KEY_ALIAS" > /dev/null
+
           echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
       - name: Build signed Release APK
@@ -87,45 +113,54 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
         run: |
           set -euo pipefail
-          test -n "$ANDROID_KEYSTORE_PASSWORD"
-          test -n "$ANDROID_KEY_ALIAS"
-          test -n "$ANDROID_KEY_PASSWORD"
-          gradle --no-daemon assembleRelease
 
-      - name: Find and verify APK
+          if [[ -f gradlew ]]; then
+            chmod +x gradlew
+            ./gradlew --no-daemon assembleRelease
+          else
+            gradle --no-daemon assembleRelease
+          fi
+
+      - name: Verify and prepare APK
         id: apk
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
 
-          echo "Searching generated APK files..."
-          find . -type f -path '*/build/outputs/*' -iname '*.apk' -print || true
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
 
-          APK="$(find . -type f -path '*/build/outputs/apk/*' -iname '*.apk' \
-            ! -iname '*androidtest*' ! -iname '*test*' -print -quit)"
+          BUILD_TOOLS=$(find "$SDK_ROOT/build-tools" \
+            -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+
+          APKSIGNER="$BUILD_TOOLS/apksigner"
+
+          test -x "$APKSIGNER"
+
+          APK=$(find . -type f \
+            -path '*/build/outputs/apk/release/*.apk' \
+            ! -iname '*androidtest*' \
+            -print -quit)
 
           if [[ -z "$APK" ]]; then
-            echo "ERROR: No APK was found after assembleRelease."
-            echo "Build output directory listing:"
-            find . -type f -path '*/build/outputs/*' -print || true
+            echo "Release APK not found."
             exit 1
           fi
+
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
 
           mkdir -p "$RUNNER_TEMP/release-output"
-          cp "$APK" "$RUNNER_TEMP/release-output/TE-Launcher-release.apk"
 
-          if [[ ! -s "$RUNNER_TEMP/release-output/TE-Launcher-release.apk" ]]; then
-            echo "ERROR: APK copy is empty."
-            exit 1
-          fi
+          cp "$APK" \
+            "$RUNNER_TEMP/release-output/TE-Launcher-release.apk"
 
-          echo "Found APK: $APK"
-          echo "path=$RUNNER_TEMP/release-output/TE-Launcher-release.apk" >> "$GITHUB_OUTPUT"
+          echo "path=$RUNNER_TEMP/release-output/TE-Launcher-release.apk" \
+            >> "$GITHUB_OUTPUT"
 
-      - name: Upload APK build artifact
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: TE-Launcher-release-apk
@@ -139,9 +174,12 @@ jobs:
           tag_name: v0.1.0-build-${{ github.run_number }}
           name: TE Launcher v0.1.0 (Build ${{ github.run_number }})
           body: |
-            TE Launcher signed Android Release APK.
+            TE Launcher - Signed Release APK
 
-            Minimum Android version: Android 8.0 (API 26).
+            Minimum Android: 8.0 (API 26)
+            Target Android: 15 (API 35)
+
+            APK signature verified before publication.
           files: ${{ steps.apk.outputs.path }}
           make_latest: true
           fail_on_unmatched_files: true
