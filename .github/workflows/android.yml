@@ -1,10 +1,9 @@
+
 name: Build TE Launcher APK
 
 on:
   push:
-    branches: [ "main", "master" ]
-  pull_request:
-    branches: [ "main", "master" ]
+    branches: [main, master]
   workflow_dispatch:
 
 permissions:
@@ -24,19 +23,57 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Find ZIP project
+        id: zip
+        run: |
+          ZIP_FILE=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "File ZIP tidak ditemukan!"
+            exit 1
+          fi
+
+          echo "file=$ZIP_FILE" >> "$GITHUB_OUTPUT"
+          echo "ZIP ditemukan: $ZIP_FILE"
+
+      - name: Extract ZIP automatically
+        run: |
+          mkdir -p extracted
+          unzip -q "${{ steps.zip.outputs.file }}" -d extracted
+
+          echo "Isi ZIP berhasil diekstrak:"
+          find extracted -maxdepth 4 -type f | head -100
+
+      - name: Find Android project
+        id: project
+        run: |
+          SETTINGS=$(find extracted -name settings.gradle.kts -o -name settings.gradle | head -n 1)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "File settings.gradle tidak ditemukan!"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+          echo "Project ditemukan di: $PROJECT_DIR"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+      - name: Build APK
+        run: |
+          gradle --no-daemon \
+            -p "${{ steps.project.outputs.dir }}" \
+            assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: TE-Launcher-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: TE-Launcher-APK
+          path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-          
