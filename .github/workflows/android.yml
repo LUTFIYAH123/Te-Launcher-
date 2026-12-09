@@ -40,6 +40,10 @@ jobs:
       # 3. Setup Android SDK
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # Paket lama 'tools' sudah dihapus dari repositori SDK; jangan dipasang.
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: false
 
       # 4. Terima lisensi & pasang komponen SDK
       - name: Accept licenses & install SDK packages
