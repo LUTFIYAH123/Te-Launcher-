@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +18,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.telauncher.BuildConfig
 import com.telauncher.data.AppInfo
@@ -92,7 +95,7 @@ fun DrawerPage(vm: LauncherViewModel, settings: LauncherSettings, onBack: () -> 
         ChoiceChips(SortMode.entries, settings.sortMode, { it.label }) { vm.set(Keys.SORT, it.name) }
         SectionLabel("Lainnya")
         SettingsRow(
-            androidx.compose.material.icons.Icons.Filled.Settings, androidx.compose.ui.graphics.Color(0xFF64B5F6),
+            Icons.Filled.Settings, Color(0xFF64B5F6),
             "Aplikasi tersembunyi", "${settings.hidden.size} aplikasi",
         ) { vm.openPage(SettingsPage.HIDDEN) }
     }
