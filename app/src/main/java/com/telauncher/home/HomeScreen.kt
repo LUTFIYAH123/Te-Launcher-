@@ -135,7 +135,7 @@ fun HomeScreen(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .glass(glass, RoundedCornerShape(28.dp))
+                        .glass(glass, glass.r(28))
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                 ) {
                     suggestions.forEach { app ->
@@ -189,7 +189,7 @@ fun HomeScreen(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .glass(glass, RoundedCornerShape(50))
+                        .glass(glass, glass.r(26))
                         .clickable { onSwipeDown() }
                         .padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -205,7 +205,7 @@ fun HomeScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .glass(glass, RoundedCornerShape(32.dp), strong = true)
+                    .glass(glass, glass.r(32), strong = true)
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {

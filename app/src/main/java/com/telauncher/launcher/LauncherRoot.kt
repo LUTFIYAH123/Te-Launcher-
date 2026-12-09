@@ -31,6 +31,7 @@ import com.telauncher.drawer.AppDrawer
 import com.telauncher.home.HomeScreen
 import com.telauncher.settings.CustomizationScreen
 import com.telauncher.themes.LocalGlass
+import com.telauncher.wallpaper.WallpaperScreen
 
 @Composable
 fun LauncherRoot(vm: LauncherViewModel, activity: ComponentActivity) {
@@ -41,7 +42,13 @@ fun LauncherRoot(vm: LauncherViewModel, activity: ComponentActivity) {
     val glass = LocalGlass.current
 
     // Launcher tidak boleh tertutup oleh tombol Back; Back hanya kembali ke home.
-    BackHandler(enabled = true) { if (screen != Screen.HOME) vm.goHome() }
+    BackHandler(enabled = true) {
+        when (screen) {
+            Screen.WALLPAPER -> vm.openSettings()
+            Screen.HOME -> Unit
+            else -> vm.goHome()
+        }
+    }
 
     // Warna ikon status bar mengikuti konten yang sedang tampil.
     val darkIcons = if (screen == Screen.HOME) glass.onWallpaperIsDark else !glass.isDark
@@ -132,6 +139,14 @@ fun LauncherRoot(vm: LauncherViewModel, activity: ComponentActivity) {
             exit = if (anim) fadeOut(tween(180)) else ExitTransition.None,
         ) {
             CustomizationScreen(vm = vm, settings = settings, apps = apps, onBack = { vm.goHome() })
+        }
+
+        AnimatedVisibility(
+            visible = screen == Screen.WALLPAPER,
+            enter = if (anim) fadeIn(tween(200)) + slideInVertically(tween(260)) { it / 6 } else EnterTransition.None,
+            exit = if (anim) fadeOut(tween(180)) else ExitTransition.None,
+        ) {
+            WallpaperScreen(onBack = { vm.openSettings() })
         }
     }
 }

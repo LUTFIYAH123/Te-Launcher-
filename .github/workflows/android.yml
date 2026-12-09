@@ -86,6 +86,7 @@ jobs:
       # 7 + 8b. Build Release (ditandatangani via signingConfig bila keystore ada)
       - name: Build Release APK
         env:
+          TE_SIGN_WITH_DEBUG: ${{ steps.secrets.outputs.available != 'true' }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -106,10 +107,11 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk "dist/TE-Launcher-${VERSION}-debug.apk"
-          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+          if [ "${{ steps.secrets.outputs.available }}" = "true" ]; then
             cp app/build/outputs/apk/release/app-release.apk "dist/TE-Launcher-${VERSION}.apk"
           else
-            cp app/build/outputs/apk/release/app-release-unsigned.apk "dist/TE-Launcher-${VERSION}-unsigned.apk"
+            # Release teroptimasi (R8) ditandatangani kunci debug: untuk uji coba, bukan rilis resmi
+            cp app/build/outputs/apk/release/app-release.apk "dist/TE-Launcher-${VERSION}-release-test.apk"
           fi
           ls -la dist
 

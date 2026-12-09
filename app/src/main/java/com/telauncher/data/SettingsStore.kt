@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.map
 import java.io.IOException
 
 enum class ThemeMode(val label: String) { SYSTEM("Otomatis"), LIGHT("Terang"), DARK("Gelap"), AMOLED("AMOLED") }
+enum class ThemeStyle(val label: String) { LIQUID("Liquid Glass"), IOS("iOS"), MINIMAL("Minimalis") }
 enum class IconShape(val label: String) { ORIGINAL("Asli"), SQUIRCLE("Squircle"), ROUNDED("Rounded"), CIRCLE("Lingkaran") }
 enum class SortMode(val label: String) { NAME("Nama"), USAGE("Penggunaan") }
 enum class DoubleTapAction(val label: String) {
@@ -28,10 +29,12 @@ enum class DoubleTapAction(val label: String) {
 /** Seluruh pengaturan launcher. Disimpan lokal di DataStore, tidak pernah dikirim ke server. */
 data class LauncherSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeStyle: ThemeStyle = ThemeStyle.LIQUID,
+    val disabledThemes: Set<String> = emptySet(),
     val dynamicColor: Boolean = true,
     val accentIndex: Int = 0,
     val glassAlpha: Float = 0.30f,
-    val blur: Boolean = true,
+    val blur: Boolean = false,
     val columns: Int = 4,
     val iconSizeDp: Int = 56,
     val showLabels: Boolean = true,
@@ -54,6 +57,8 @@ data class LauncherSettings(
 
 object Keys {
     val THEME = stringPreferencesKey("theme_mode")
+    val THEME_STYLE = stringPreferencesKey("theme_style")
+    val DISABLED_THEMES = stringSetPreferencesKey("disabled_themes")
     val DYNAMIC = booleanPreferencesKey("dynamic_color")
     val ACCENT = intPreferencesKey("accent_index")
     val GLASS_ALPHA = floatPreferencesKey("glass_alpha")
@@ -109,6 +114,8 @@ class SettingsStore(context: Context) {
             val d = LauncherSettings()
             LauncherSettings(
                 themeMode = p[Keys.THEME].toEnum(d.themeMode),
+                themeStyle = p[Keys.THEME_STYLE].toEnum(d.themeStyle),
+                disabledThemes = p[Keys.DISABLED_THEMES] ?: emptySet(),
                 dynamicColor = p[Keys.DYNAMIC] ?: d.dynamicColor,
                 accentIndex = p[Keys.ACCENT] ?: d.accentIndex,
                 glassAlpha = p[Keys.GLASS_ALPHA] ?: d.glassAlpha,

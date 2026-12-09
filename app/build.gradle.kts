@@ -8,6 +8,8 @@ plugins {
 // Keystore dan password TIDAK PERNAH disimpan di repository.
 val releaseKeystorePath: String? = System.getenv("TE_KEYSTORE_PATH")
 val hasReleaseKeystore = releaseKeystorePath != null && file(releaseKeystorePath).exists()
+// Tanpa keystore rilis, CI boleh menandatangani release dengan kunci debug agar APK teroptimasi tetap bisa dipasang untuk uji coba.
+val signReleaseWithDebugKey = !hasReleaseKeystore && System.getenv("TE_SIGN_WITH_DEBUG") == "true"
 
 android {
     namespace = "com.telauncher"
@@ -18,7 +20,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
-        versionName = "0.2.0"
+        versionName = "0.3.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -47,6 +49,8 @@ android {
             )
             if (hasReleaseKeystore) {
                 signingConfig = signingConfigs.getByName("release")
+            } else if (signReleaseWithDebugKey) {
+                signingConfig = signingConfigs.getByName("debug")
             }
         }
     }
@@ -78,6 +82,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // Memasang baseline profile Compose saat APK dipasang manual → startup & scroll lebih cepat
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
 
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")

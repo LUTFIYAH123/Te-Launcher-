@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 
 /**
@@ -56,7 +57,11 @@ class AppRepository(context: Context) {
 
     fun cachedIcon(app: AppInfo, sizePx: Int): ImageBitmap? = iconCache.get(cacheKey(app, sizePx))
 
-    suspend fun loadIcon(app: AppInfo, sizePx: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+    /** Maksimal 2 thread untuk decode ikon: mencegah lonjakan CPU saat laci dibuka. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val iconDispatcher = Dispatchers.IO.limitedParallelism(2)
+
+    suspend fun loadIcon(app: AppInfo, sizePx: Int): ImageBitmap? = withContext(iconDispatcher) {
         val key = cacheKey(app, sizePx)
         iconCache.get(key)?.let { return@withContext it }
         runCatching {

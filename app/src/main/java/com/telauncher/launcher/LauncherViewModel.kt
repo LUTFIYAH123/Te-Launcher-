@@ -25,7 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class Screen { HOME, DRAWER, SETTINGS }
+enum class Screen { HOME, DRAWER, SETTINGS, WALLPAPER }
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -91,6 +91,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openSettings() { _screen.value = Screen.SETTINGS }
+    fun openWallpaper() { _screen.value = Screen.WALLPAPER }
     fun goHome() { _screen.value = Screen.HOME }
 
     /** Tombol Home ditekan saat launcher sudah di depan. */

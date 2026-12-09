@@ -56,6 +56,9 @@ import com.telauncher.data.Keys
 import com.telauncher.data.LauncherSettings
 import com.telauncher.data.SortMode
 import com.telauncher.data.ThemeMode
+import com.telauncher.data.ThemeStyle
+import com.telauncher.themes.effectiveMode
+import com.telauncher.themes.effectiveStyle
 import com.telauncher.launcher.DefaultLauncher
 import com.telauncher.launcher.LauncherViewModel
 import com.telauncher.themes.AccentPresets
@@ -111,15 +114,22 @@ fun CustomizationScreen(
 
             item { Column {
                 Section("Wallpaper")
-                FilledTonalButton(onClick = { LauncherIntents.systemWallpaperPicker(context) }) {
-                    Text("Ganti wallpaper")
-                }
-                Hint("Memakai pemilih wallpaper sistem. Galeri, crop & wallpaper bawaan menyusul di Sprint 3.")
+                FilledTonalButton(onClick = { vm.openWallpaper() }) { Text("Ganti wallpaper") }
+                Hint("Galeri (Photo Picker), gradient bawaan, crop, blur; untuk layar Home dan/atau Kunci.")
             } }
 
             item { Column {
                 Section("Tema")
-                ChoiceChips(ThemeMode.entries, settings.themeMode, { it.label }) { vm.set(Keys.THEME, it.name) }
+                Text("Mode", style = MaterialTheme.typography.bodyMedium)
+                ChoiceChips(
+                    ThemeMode.entries.filter { it.name !in settings.disabledThemes },
+                    effectiveMode(settings), { it.label },
+                ) { vm.set(Keys.THEME, it.name) }
+                Text("Gaya", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+                ChoiceChips(
+                    ThemeStyle.entries.filter { it.name !in settings.disabledThemes },
+                    effectiveStyle(settings), { it.label },
+                ) { vm.set(Keys.THEME_STYLE, it.name) }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     SwitchRow("Dynamic color (warna dari wallpaper)", settings.dynamicColor) { vm.set(Keys.DYNAMIC, it) }
                 }
@@ -128,6 +138,21 @@ fun CustomizationScreen(
                     ChoiceChips(AccentPresets.indices.toList(), settings.accentIndex, { AccentPresets[it].first }) {
                         vm.set(Keys.ACCENT, it)
                     }
+                }
+            } }
+
+            item { Column {
+                Section("Kelola tema")
+                Hint("Matikan tema yang tidak ingin muncul. Minimal satu mode dan satu gaya harus aktif.")
+                ThemeMode.entries.forEach { m ->
+                    val on = m.name !in settings.disabledThemes
+                    val lastMode = on && ThemeMode.entries.count { it.name !in settings.disabledThemes } <= 1
+                    SwitchRow("Mode ${m.label}", on) { if (!lastMode || it) vm.set(Keys.DISABLED_THEMES, toggled(settings.disabledThemes, m.name, it)) }
+                }
+                ThemeStyle.entries.forEach { st ->
+                    val on = st.name !in settings.disabledThemes
+                    val lastStyle = on && ThemeStyle.entries.count { it.name !in settings.disabledThemes } <= 1
+                    SwitchRow("Gaya ${st.label}", on) { if (!lastStyle || it) vm.set(Keys.DISABLED_THEMES, toggled(settings.disabledThemes, st.name, it)) }
                 }
             } }
 
@@ -225,6 +250,9 @@ fun CustomizationScreen(
         )
     }
 }
+
+private fun toggled(set: Set<String>, name: String, enabled: Boolean): Set<String> =
+    if (enabled) set - name else set + name
 
 @Composable
 private fun Section(title: String) {

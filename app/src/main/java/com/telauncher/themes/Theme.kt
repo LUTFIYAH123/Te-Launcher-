@@ -16,6 +16,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.telauncher.data.LauncherSettings
 import com.telauncher.data.ThemeMode
+import com.telauncher.data.ThemeStyle
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 /** Warna aksen pilihan (dipakai saat Dynamic Color dimatikan / Android < 12). */
 val AccentPresets: List<Pair<String, Color>> = listOf(
@@ -43,7 +47,20 @@ data class GlassStyle(
     /** Warna teks yang langsung di atas wallpaper (jam, label ikon home). */
     val onWallpaper: Color,
     val onWallpaperIsDark: Boolean,
-)
+    val borderWidth: Dp = 1.dp,
+    val radiusScale: Float = 1f,
+) {
+    fun r(dp: Int) = RoundedCornerShape((dp * radiusScale).dp)
+}
+
+/** Tema yang aktif: pilihan pengguna, atau yang pertama tersedia jika pilihannya dinonaktifkan. */
+fun effectiveMode(s: LauncherSettings): ThemeMode =
+    if (s.themeMode.name !in s.disabledThemes) s.themeMode
+    else ThemeMode.entries.firstOrNull { it.name !in s.disabledThemes } ?: ThemeMode.SYSTEM
+
+fun effectiveStyle(s: LauncherSettings): ThemeStyle =
+    if (s.themeStyle.name !in s.disabledThemes) s.themeStyle
+    else ThemeStyle.entries.firstOrNull { it.name !in s.disabledThemes } ?: ThemeStyle.LIQUID
 
 val LocalGlass = staticCompositionLocalOf {
     GlassStyle(
@@ -66,12 +83,14 @@ fun TETheme(
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
-    val dark = when (settings.themeMode) {
+    val mode = effectiveMode(settings)
+    val style = effectiveStyle(settings)
+    val dark = when (mode) {
         ThemeMode.SYSTEM -> systemDark
         ThemeMode.LIGHT -> false
         ThemeMode.DARK, ThemeMode.AMOLED -> true
     }
-    val amoled = settings.themeMode == ThemeMode.AMOLED
+    val amoled = mode == ThemeMode.AMOLED
     val context = LocalContext.current
     val accent = AccentPresets.getOrNull(settings.accentIndex)?.second ?: AccentPresets.first().second
 
@@ -86,7 +105,7 @@ fun TETheme(
     } else base
 
     val alpha = settings.glassAlpha.coerceIn(0.05f, 0.8f)
-    val glass = remember(dark, amoled, alpha, wallpaperSupportsDarkText) {
+    val baseGlass = remember(dark, amoled, alpha, wallpaperSupportsDarkText, style) {
         val onWall = if (wallpaperSupportsDarkText) Color(0xFF111111) else Color.White
         if (dark) {
             GlassStyle(
@@ -111,6 +130,31 @@ fun TETheme(
                 scrim = Color.White.copy(alpha = 0.68f),
                 onWallpaper = onWall,
                 onWallpaperIsDark = wallpaperSupportsDarkText,
+            )
+        }
+    }
+
+    val glass = remember(baseGlass, style) {
+        when (style) {
+            // Liquid Glass: tepi berkilau tebal, sudut sangat bulat
+            ThemeStyle.LIQUID -> baseGlass.copy(
+                border = baseGlass.border.copy(alpha = (baseGlass.border.alpha + 0.15f).coerceAtMost(0.9f)),
+                borderWidth = 1.5.dp,
+                radiusScale = 1.1f,
+            )
+            // iOS: kaca lebih padat, tepi tipis, sudut bulat khas
+            ThemeStyle.IOS -> baseGlass.copy(
+                fill = baseGlass.fill.copy(alpha = (baseGlass.fill.alpha + 0.12f).coerceAtMost(0.9f)),
+                borderWidth = 0.5.dp,
+                radiusScale = 1f,
+            )
+            // Minimalis: permukaan datar, tanpa garis tepi, sudut kecil
+            ThemeStyle.MINIMAL -> baseGlass.copy(
+                fill = baseGlass.fill.copy(alpha = (baseGlass.fill.alpha + 0.25f).coerceAtMost(0.95f)),
+                strongFill = baseGlass.strongFill.copy(alpha = (baseGlass.strongFill.alpha + 0.2f).coerceAtMost(0.97f)),
+                border = Color.Transparent,
+                borderWidth = 0.dp,
+                radiusScale = 0.4f,
             )
         }
     }

@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Satu-satunya permission: membuka dialog uninstall bawaan Android (permission normal, tanpa prompt). -->
+    <!-- Mengganti wallpaper (permission normal, tanpa prompt) -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+
+    <!-- Permission kedua: membuka dialog uninstall bawaan Android (permission normal, tanpa prompt). -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <!-- Package visibility (Android 11+): hanya aplikasi yang punya ikon launcher,

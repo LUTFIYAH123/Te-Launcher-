@@ -15,10 +15,12 @@ fun Modifier.glass(style: GlassStyle, shape: Shape, strong: Boolean = false): Mo
     this
         .clip(shape)
         .background(if (strong) style.strongFill else style.fill, shape)
-        .border(
-            BorderStroke(
-                1.dp,
-                Brush.verticalGradient(listOf(style.border, style.border.copy(alpha = 0.04f))),
-            ),
-            shape,
+        .then(
+            if (style.borderWidth.value > 0f) Modifier.border(
+                BorderStroke(
+                    style.borderWidth,
+                    Brush.verticalGradient(listOf(style.border, style.border.copy(alpha = 0.04f))),
+                ),
+                shape,
+            ) else Modifier
         )

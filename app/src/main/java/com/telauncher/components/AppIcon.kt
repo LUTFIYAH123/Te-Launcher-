@@ -186,8 +186,8 @@ fun AppTile(
                 )
             }
         }
-        if (actions != null) {
-            AppActionsMenu(menuOpen, { menuOpen = false }, app, actions)
+        if (actions != null && menuOpen) {
+            AppActionsMenu(true, { menuOpen = false }, app, actions)
         }
     }
 }
@@ -227,6 +227,6 @@ fun AppRow(
                 Text(app.category.label, color = secondaryColor, fontSize = 12.sp, maxLines = 1)
             }
         }
-        AppActionsMenu(menuOpen, { menuOpen = false }, app, actions)
+        if (menuOpen) AppActionsMenu(true, { menuOpen = false }, app, actions)
     }
 }
