@@ -59,6 +59,7 @@ fun HomeScreen(
     onLaunch: (AppInfo) -> Unit,
     onSwipeUp: () -> Unit,
     onSwipeDown: () -> Unit,
+    onSearchClick: () -> Unit,
     onDoubleTap: () -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
@@ -190,7 +191,7 @@ fun HomeScreen(
                     Modifier
                         .fillMaxWidth()
                         .glass(glass, glass.r(26))
-                        .clickable { onSwipeDown() }
+                        .clickable { onSearchClick() }
                         .padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

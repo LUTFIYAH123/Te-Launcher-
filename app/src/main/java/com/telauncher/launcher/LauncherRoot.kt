@@ -45,6 +45,7 @@ fun LauncherRoot(vm: LauncherViewModel, activity: ComponentActivity) {
     BackHandler(enabled = true) {
         when (screen) {
             Screen.WALLPAPER -> vm.openSettings()
+            Screen.SETTINGS -> vm.settingsBack()
             Screen.HOME -> Unit
             else -> vm.goHome()
         }
@@ -96,8 +97,9 @@ fun LauncherRoot(vm: LauncherViewModel, activity: ComponentActivity) {
             settings = settings,
             actions = actions,
             onLaunch = { vm.launch(it) },
-            onSwipeUp = { vm.openDrawer(focusSearch = false) },
-            onSwipeDown = { vm.openDrawer(focusSearch = true) },
+            onSwipeUp = { if (settings.swipeUp) vm.openDrawer(focusSearch = false) },
+            onSwipeDown = { if (settings.swipeDown) vm.openDrawer(focusSearch = true) },
+            onSearchClick = { vm.openDrawer(focusSearch = true) },
             onDoubleTap = {
                 when (settings.doubleTap) {
                     DoubleTapAction.NONE -> Unit
@@ -138,7 +140,7 @@ fun LauncherRoot(vm: LauncherViewModel, activity: ComponentActivity) {
             enter = if (anim) fadeIn(tween(200)) + slideInVertically(tween(260)) { it / 6 } else EnterTransition.None,
             exit = if (anim) fadeOut(tween(180)) else ExitTransition.None,
         ) {
-            CustomizationScreen(vm = vm, settings = settings, apps = apps, onBack = { vm.goHome() })
+            CustomizationScreen(vm = vm, settings = settings, apps = apps, onBack = { vm.settingsBack() })
         }
 
         AnimatedVisibility(

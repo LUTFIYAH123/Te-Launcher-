@@ -15,7 +15,11 @@ import com.telauncher.data.joinLines
 import com.telauncher.data.toLines
 import com.telauncher.data.toUsageMap
 import com.telauncher.data.toUsageString
+import com.telauncher.settings.SettingsPage
 import com.telauncher.utils.LauncherIntents
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import android.net.Uri
 import com.telauncher.wallpaper.WallpaperColorWatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +46,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val screen: StateFlow<Screen> = _screen.asStateFlow()
 
     /** true jika drawer dibuka dari gesture/search bar, sehingga kolom pencarian langsung fokus. */
+    private val _page = MutableStateFlow(SettingsPage.MAIN)
+    val page: StateFlow<SettingsPage> = _page.asStateFlow()
+
     private val _focusSearch = MutableStateFlow(false)
     val focusSearch: StateFlow<Boolean> = _focusSearch.asStateFlow()
 
@@ -91,8 +98,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openSettings() { _screen.value = Screen.SETTINGS }
+    fun openPage(p: SettingsPage) { _page.value = p }
+
+    /** Back di Pengaturan: naik satu level; dari menu utama kembali ke home. */
+    fun settingsBack() {
+        val parent = _page.value.parent
+        if (parent == null) goHome() else _page.value = parent
+    }
     fun openWallpaper() { _screen.value = Screen.WALLPAPER }
-    fun goHome() { _screen.value = Screen.HOME }
+    fun goHome() { _screen.value = Screen.HOME; _page.value = SettingsPage.MAIN }
 
     /** Tombol Home ditekan saat launcher sudah di depan. */
     fun onHomePressed() = goHome()
@@ -168,6 +182,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun resetAppearance() = viewModelScope.launch {
         store.resetAppearance()
         toast("Pengaturan tampilan dikembalikan ke default")
+    }
+
+    fun exportBackup(uri: Uri) = viewModelScope.launch {
+        val ok = withContext(Dispatchers.IO) {
+            runCatching {
+                val json = store.exportJson()
+                getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!.use {
+                    it.write(json.toByteArray(Charsets.UTF_8))
+                }
+            }.isSuccess
+        }
+        toast(if (ok) "Backup disimpan" else "Backup gagal")
+    }
+
+    fun importBackup(uri: Uri) = viewModelScope.launch {
+        val ok = withContext(Dispatchers.IO) {
+            runCatching {
+                val bytes = getApplication<Application>().contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                require(bytes.size < 2_000_000)
+                store.importJson(String(bytes, Charsets.UTF_8))
+            }.getOrDefault(false)
+        }
+        toast(if (ok) "Pengaturan dipulihkan" else "File backup tidak valid")
     }
 
     private fun toast(msg: String) =

@@ -16,10 +16,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.IOException
 
 enum class ThemeMode(val label: String) { SYSTEM("Otomatis"), LIGHT("Terang"), DARK("Gelap"), AMOLED("AMOLED") }
 enum class ThemeStyle(val label: String) { LIQUID("Liquid Glass"), IOS("iOS"), MINIMAL("Minimalis") }
+enum class FontChoice(val label: String) { DEFAULT("Default"), SANS("Sans Serif"), SERIF("Serif"), MONO("Monospace"), CURSIVE("Cursive") }
 enum class IconShape(val label: String) { ORIGINAL("Asli"), SQUIRCLE("Squircle"), ROUNDED("Rounded"), CIRCLE("Lingkaran") }
 enum class SortMode(val label: String) { NAME("Nama"), USAGE("Penggunaan") }
 enum class DoubleTapAction(val label: String) {
@@ -31,6 +34,10 @@ data class LauncherSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themeStyle: ThemeStyle = ThemeStyle.LIQUID,
     val disabledThemes: Set<String> = emptySet(),
+    val font: FontChoice = FontChoice.DEFAULT,
+    val swipeUp: Boolean = true,
+    val swipeDown: Boolean = true,
+    val longPress: Boolean = true,
     val dynamicColor: Boolean = true,
     val accentIndex: Int = 0,
     val glassAlpha: Float = 0.30f,
@@ -59,6 +66,10 @@ object Keys {
     val THEME = stringPreferencesKey("theme_mode")
     val THEME_STYLE = stringPreferencesKey("theme_style")
     val DISABLED_THEMES = stringSetPreferencesKey("disabled_themes")
+    val FONT = stringPreferencesKey("font")
+    val SWIPE_UP = booleanPreferencesKey("swipe_up")
+    val SWIPE_DOWN = booleanPreferencesKey("swipe_down")
+    val LONG_PRESS = booleanPreferencesKey("long_press")
     val DYNAMIC = booleanPreferencesKey("dynamic_color")
     val ACCENT = intPreferencesKey("accent_index")
     val GLASS_ALPHA = floatPreferencesKey("glass_alpha")
@@ -116,6 +127,10 @@ class SettingsStore(context: Context) {
                 themeMode = p[Keys.THEME].toEnum(d.themeMode),
                 themeStyle = p[Keys.THEME_STYLE].toEnum(d.themeStyle),
                 disabledThemes = p[Keys.DISABLED_THEMES] ?: emptySet(),
+                font = p[Keys.FONT].toEnum(d.font),
+                swipeUp = p[Keys.SWIPE_UP] ?: d.swipeUp,
+                swipeDown = p[Keys.SWIPE_DOWN] ?: d.swipeDown,
+                longPress = p[Keys.LONG_PRESS] ?: d.longPress,
                 dynamicColor = p[Keys.DYNAMIC] ?: d.dynamicColor,
                 accentIndex = p[Keys.ACCENT] ?: d.accentIndex,
                 glassAlpha = p[Keys.GLASS_ALPHA] ?: d.glassAlpha,
@@ -148,6 +163,50 @@ class SettingsStore(context: Context) {
     suspend fun isDockInitialized(): Boolean {
         return ds.data.first()[Keys.DOCK_INIT] == true
     }
+
+    /** Ekspor seluruh pengaturan ke JSON (disimpan pengguna ke file pilihannya sendiri). */
+    suspend fun exportJson(): String {
+        val p = ds.data.first()
+        val arr = JSONArray()
+        p.asMap().forEach { (k, v) ->
+            val o = JSONObject().put("k", k.name)
+            when (v) {
+                is String -> o.put("t", "s").put("v", v)
+                is Boolean -> o.put("t", "b").put("v", v)
+                is Int -> o.put("t", "i").put("v", v)
+                is Float -> o.put("t", "f").put("v", v.toDouble())
+                is Set<*> -> o.put("t", "ss").put("v", JSONArray(v.map { it.toString() }))
+                else -> return@forEach
+            }
+            arr.put(o)
+        }
+        return JSONObject().put("app", "TELauncher").put("version", 1).put("prefs", arr).toString()
+    }
+
+    /** Impor pengaturan dari JSON hasil ekspor. Gagal = tidak ada yang berubah. */
+    suspend fun importJson(json: String): Boolean = runCatching {
+        val root = JSONObject(json)
+        require(root.optString("app") == "TELauncher")
+        val arr = root.getJSONArray("prefs")
+        ds.edit { p ->
+            p.clear()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val name = o.getString("k")
+                when (o.getString("t")) {
+                    "s" -> p[stringPreferencesKey(name)] = o.getString("v")
+                    "b" -> p[booleanPreferencesKey(name)] = o.getBoolean("v")
+                    "i" -> p[intPreferencesKey(name)] = o.getInt("v")
+                    "f" -> p[floatPreferencesKey(name)] = o.getDouble("v").toFloat()
+                    "ss" -> {
+                        val a = o.getJSONArray("v")
+                        p[stringSetPreferencesKey(name)] = (0 until a.length()).map { a.getString(it) }.toSet()
+                    }
+                }
+            }
+        }
+        true
+    }.getOrDefault(false)
 
     /** Mengembalikan semua pengaturan tampilan ke default, tata letak aplikasi tetap. */
     suspend fun resetAppearance() {

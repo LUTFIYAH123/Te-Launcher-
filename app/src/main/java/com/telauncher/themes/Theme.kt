@@ -16,6 +16,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.telauncher.data.LauncherSettings
 import com.telauncher.data.ThemeMode
+import com.telauncher.data.FontChoice
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import com.telauncher.data.ThemeStyle
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.Dp
@@ -159,7 +163,16 @@ fun TETheme(
         }
     }
 
+    val family = when (settings.font) {
+        FontChoice.DEFAULT -> FontFamily.Default
+        FontChoice.SANS -> FontFamily.SansSerif
+        FontChoice.SERIF -> FontFamily.Serif
+        FontChoice.MONO -> FontFamily.Monospace
+        FontChoice.CURSIVE -> FontFamily.Cursive
+    }
     MaterialTheme(colorScheme = scheme) {
-        CompositionLocalProvider(LocalGlass provides glass, content = content)
+        ProvideTextStyle(TextStyle(fontFamily = family)) {
+            CompositionLocalProvider(LocalGlass provides glass, content = content)
+        }
     }
 }
