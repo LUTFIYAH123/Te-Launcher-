@@ -92,7 +92,7 @@ fun DrawerPage(vm: LauncherViewModel, settings: LauncherSettings, onBack: () -> 
         ChoiceChips(SortMode.entries, settings.sortMode, { it.label }) { vm.set(Keys.SORT, it.name) }
         SectionLabel("Lainnya")
         SettingsRow(
-            androidx.compose.material.icons.Icons.Filled.Lock, androidx.compose.ui.graphics.Color(0xFF64B5F6),
+            androidx.compose.material.icons.Icons.Filled.Settings, androidx.compose.ui.graphics.Color(0xFF64B5F6),
             "Aplikasi tersembunyi", "${settings.hidden.size} aplikasi",
         ) { vm.openPage(SettingsPage.HIDDEN) }
     }

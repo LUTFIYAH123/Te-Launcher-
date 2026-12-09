@@ -9,7 +9,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.runtime.Composable
@@ -91,7 +91,7 @@ private fun MainPage(vm: LauncherViewModel, onBack: () -> Unit) {
                 if (intent != null) roleLauncher.launch(intent) else LauncherIntents.homeSettings(context)
             }
         }
-        SettingsRow(Icons.Filled.Lock, Color(0xFF90A4AE), "Keamanan dan privasi", "Riwayat, reset") { vm.openPage(SettingsPage.PRIVACY) }
+        SettingsRow(Icons.Filled.Settings, Color(0xFF90A4AE), "Keamanan dan privasi", "Riwayat, reset") { vm.openPage(SettingsPage.PRIVACY) }
         Hint("TE Launcher ${BuildConfig.VERSION_NAME}")
     }
 }
