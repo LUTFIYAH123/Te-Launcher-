@@ -1,0 +1,15 @@
+*.iml
+.gradle/
+/local.properties
+.idea/
+.DS_Store
+build/
+/captures
+.externalNativeBuild
+.cxx
+dist/
+
+# Jangan pernah commit keystore atau password
+*.jks
+*.keystore
+keystore.properties

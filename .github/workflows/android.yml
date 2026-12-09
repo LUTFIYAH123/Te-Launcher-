@@ -1,188 +1,149 @@
-name: TE Launcher - Signed Release APK
+name: Android Build & Release
 
 on:
   push:
-    branches:
-      - main
-      - master
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GRADLE_VERSION: '8.14.3'
+  BUILD_TOOLS: '35.0.0'
+
 jobs:
-  release:
+  build:
+    name: Build, sign & release
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
-      - name: Checkout repository
+      # 1. Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      # 2. Setup JDK
+      - name: Setup JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
-      - name: Set up Android SDK
+      # 3. Setup Android SDK
+      - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-        with:
-           accept-android-sdk-licenses: true
 
-      - name: Install Android Build Tools
+      # 4. Terima lisensi & pasang komponen SDK
+      - name: Accept licenses & install SDK packages
         run: |
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;${BUILD_TOOLS}" "platform-tools"
 
-      - name: Set up Gradle
+      # 5. Setup Gradle (dengan cache)
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: ${{ env.GRADLE_VERSION }}
 
-      - name: Locate Android project
-        id: project
-        shell: bash
-        run: |
-          set -euo pipefail
+      # 6. Build Debug untuk pengujian
+      - name: Build Debug APK
+        run: gradle :app:assembleDebug --stacktrace
 
-          if [[ -f settings.gradle || -f settings.gradle.kts ]]; then
-            PROJECT_DIR="."
-          else
-            mkdir -p "$RUNNER_TEMP/extracted"
-            FOUND=""
-
-            while IFS= read -r -d '' archive; do
-              DEST="$RUNNER_TEMP/extracted/$(basename "$archive" .zip)"
-              mkdir -p "$DEST"
-              unzip -q "$archive" -d "$DEST"
-
-              candidate=$(find "$DEST" -type f \
-                \( -name settings.gradle -o -name settings.gradle.kts \) \
-                -print -quit)
-
-              if [[ -n "$candidate" ]]; then
-                FOUND=$(dirname "$candidate")
-                break
-              fi
-            done < <(find . -maxdepth 4 -type f -iname '*.zip' -print0)
-
-            if [[ -z "$FOUND" ]]; then
-              echo "Android Gradle project not found."
-              exit 1
-            fi
-
-            PROJECT_DIR="$FOUND"
-          fi
-
-          if [[ ! -f "$PROJECT_DIR/app/build.gradle.kts" && \
-                ! -f "$PROJECT_DIR/app/build.gradle" ]]; then
-            echo "App module not found."
-            exit 1
-          fi
-
-          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-
-      - name: Decode and validate release keystore
-        shell: bash
+      # Cek apakah secrets signing tersedia (PR dari fork tidak punya akses secrets)
+      - name: Check signing secrets
+        id: secrets
         env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          set -euo pipefail
-
-          test -n "$KEYSTORE_BASE64"
-          test -n "$KEYSTORE_PASSWORD"
-          test -n "$KEY_ALIAS"
-          test -n "$KEY_PASSWORD"
-
-          KEYSTORE_PATH="$RUNNER_TEMP/te-launcher-release.jks"
-
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-
-          test -s "$KEYSTORE_PATH"
-
-          keytool -list \
-            -keystore "$KEYSTORE_PATH" \
-            -storepass "$KEYSTORE_PASSWORD" \
-            -alias "$KEY_ALIAS" > /dev/null
-
-          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-
-      - name: Build signed Release APK
-        working-directory: ${{ steps.project.outputs.dir }}
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if [[ -f gradlew ]]; then
-            chmod +x gradlew
-            ./gradlew --no-daemon assembleRelease
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
           else
-            gradle --no-daemon assembleRelease
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Secrets signing belum diatur. Release APK tidak akan ditandatangani & GitHub Release dilewati."
           fi
 
-      - name: Verify and prepare APK
-        id: apk
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
+      # 8a. Dekode keystore dari GitHub Secrets ke folder sementara (tidak pernah masuk repo)
+      - name: Decode keystore
+        if: steps.secrets.outputs.available == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          set -euo pipefail
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          echo "TE_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
-          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+      # 7 + 8b. Build Release (ditandatangani via signingConfig bila keystore ada)
+      - name: Build Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle :app:assembleRelease --stacktrace
 
-          BUILD_TOOLS=$(find "$SDK_ROOT/build-tools" \
-            -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+      # 9. Verifikasi tanda tangan APK
+      - name: Verify APK signature
+        if: steps.secrets.outputs.available == 'true'
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$APK" || { echo "::error::APK bertanda tangan tidak ditemukan"; ls -R app/build/outputs/apk; exit 1; }
+          "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/apksigner" verify --verbose --print-certs "$APK"
 
-          APKSIGNER="$BUILD_TOOLS/apksigner"
-
-          test -x "$APKSIGNER"
-
-          APK=$(find . -type f \
-            -path '*/build/outputs/apk/release/*.apk' \
-            ! -iname '*androidtest*' \
-            -print -quit)
-
-          if [[ -z "$APK" ]]; then
-            echo "Release APK not found."
-            exit 1
+      - name: Prepare output files
+        id: out
+        run: |
+          VERSION=$(grep -E 'versionName *=' app/build.gradle.kts | head -1 | sed -E 's/.*"(.*)".*/\1/')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/TE-Launcher-${VERSION}-debug.apk"
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            cp app/build/outputs/apk/release/app-release.apk "dist/TE-Launcher-${VERSION}.apk"
+          else
+            cp app/build/outputs/apk/release/app-release-unsigned.apk "dist/TE-Launcher-${VERSION}-unsigned.apk"
           fi
+          ls -la dist
 
-          "$APKSIGNER" verify --verbose --print-certs "$APK"
-
-          mkdir -p "$RUNNER_TEMP/release-output"
-
-          cp "$APK" \
-            "$RUNNER_TEMP/release-output/TE-Launcher-release.apk"
-
-          echo "path=$RUNNER_TEMP/release-output/TE-Launcher-release.apk" \
-            >> "$GITHUB_OUTPUT"
-
-      - name: Upload APK Artifact
+      # 11. Unggah APK sebagai artifact
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: TE-Launcher-release-apk
-          path: ${{ steps.apk.outputs.path }}
+          name: TE-Launcher-${{ steps.out.outputs.version }}-build${{ github.run_number }}
+          path: dist/*.apk
           if-no-files-found: error
-          retention-days: 30
 
-      - name: Publish GitHub Release
+      # 10. GitHub Release otomatis (push ke main atau tag v*), hanya jika APK sudah ditandatangani
+      - name: Create GitHub Release
+        if: steps.secrets.outputs.available == 'true' && github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.0-build-${{ github.run_number }}
-          name: TE Launcher v0.1.0 (Build ${{ github.run_number }})
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}-build{1}', steps.out.outputs.version, github.run_number) }}
+          name: TE Launcher ${{ steps.out.outputs.version }} (build ${{ github.run_number }})
           body: |
-            TE Launcher - Signed Release APK
+            Build otomatis dari commit ${{ github.sha }}.
+            Pasang **TE-Launcher-${{ steps.out.outputs.version }}.apk**, lalu buka TE Launcher → Pusat Kustomisasi → "Jadikan launcher default".
+          files: dist/TE-Launcher-${{ steps.out.outputs.version }}.apk
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
-            Minimum Android: 8.0 (API 26)
-            Target Android: 15 (API 35)
-
-            APK signature verified before publication.
-          files: ${{ steps.apk.outputs.path }}
-          make_latest: true
-          fail_on_unmatched_files: true
-          
+      # 12. Ringkasan hasil build
+      - name: Build summary
+        if: always()
+        run: |
+          {
+            echo "## TE Launcher — hasil build"
+            echo ""
+            echo "| Item | Nilai |"
+            echo "|---|---|"
+            echo "| Versi | ${{ steps.out.outputs.version }} |"
+            echo "| Build | #${{ github.run_number }} |"
+            echo "| APK ditandatangani | ${{ steps.secrets.outputs.available }} |"
+            echo "| Status job | ${{ job.status }} |"
+            echo ""
+            echo "### File APK"
+            ls -la dist 2>/dev/null | sed 's/^/    /' || echo "Tidak ada APK (build gagal)."
+          } >> "$GITHUB_STEP_SUMMARY"

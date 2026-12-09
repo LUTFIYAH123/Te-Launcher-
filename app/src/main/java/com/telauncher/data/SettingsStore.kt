@@ -1,0 +1,153 @@
+package com.telauncher.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+
+enum class ThemeMode(val label: String) { SYSTEM("Otomatis"), LIGHT("Terang"), DARK("Gelap"), AMOLED("AMOLED") }
+enum class IconShape(val label: String) { ORIGINAL("Asli"), SQUIRCLE("Squircle"), ROUNDED("Rounded"), CIRCLE("Lingkaran") }
+enum class SortMode(val label: String) { NAME("Nama"), USAGE("Penggunaan") }
+enum class DoubleTapAction(val label: String) {
+    NONE("Tidak ada"), OPEN_DRAWER("Laci aplikasi"), OPEN_SEARCH("Pencarian"), OPEN_SETTINGS("Kustomisasi")
+}
+
+/** Seluruh pengaturan launcher. Disimpan lokal di DataStore, tidak pernah dikirim ke server. */
+data class LauncherSettings(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = true,
+    val accentIndex: Int = 0,
+    val glassAlpha: Float = 0.30f,
+    val blur: Boolean = true,
+    val columns: Int = 4,
+    val iconSizeDp: Int = 56,
+    val showLabels: Boolean = true,
+    val labelSizeSp: Int = 12,
+    val iconShape: IconShape = IconShape.SQUIRCLE,
+    val sortMode: SortMode = SortMode.NAME,
+    val drawerGrid: Boolean = true,
+    val showSuggestions: Boolean = true,
+    val showSearchBar: Boolean = true,
+    val showClock: Boolean = true,
+    val showDate: Boolean = true,
+    val animations: Boolean = true,
+    val doubleTap: DoubleTapAction = DoubleTapAction.NONE,
+    val hidden: Set<String> = emptySet(),
+    val favorites: List<String> = emptyList(),
+    val dock: List<String> = emptyList(),
+    val usage: Map<String, Int> = emptyMap(),
+    val recent: List<String> = emptyList(),
+)
+
+object Keys {
+    val THEME = stringPreferencesKey("theme_mode")
+    val DYNAMIC = booleanPreferencesKey("dynamic_color")
+    val ACCENT = intPreferencesKey("accent_index")
+    val GLASS_ALPHA = floatPreferencesKey("glass_alpha")
+    val BLUR = booleanPreferencesKey("blur")
+    val COLUMNS = intPreferencesKey("columns")
+    val ICON_SIZE = intPreferencesKey("icon_size")
+    val SHOW_LABELS = booleanPreferencesKey("show_labels")
+    val LABEL_SIZE = intPreferencesKey("label_size")
+    val ICON_SHAPE = stringPreferencesKey("icon_shape")
+    val SORT = stringPreferencesKey("sort_mode")
+    val DRAWER_GRID = booleanPreferencesKey("drawer_grid")
+    val SUGGESTIONS = booleanPreferencesKey("suggestions")
+    val SEARCH_BAR = booleanPreferencesKey("search_bar")
+    val SHOW_CLOCK = booleanPreferencesKey("show_clock")
+    val SHOW_DATE = booleanPreferencesKey("show_date")
+    val ANIMATIONS = booleanPreferencesKey("animations")
+    val DOUBLE_TAP = stringPreferencesKey("double_tap")
+    val HIDDEN = stringSetPreferencesKey("hidden_apps")
+    val FAVORITES = stringPreferencesKey("favorites")
+    val DOCK = stringPreferencesKey("dock")
+    val DOCK_INIT = booleanPreferencesKey("dock_initialized")
+    val USAGE = stringPreferencesKey("usage")
+    val RECENT = stringPreferencesKey("recent")
+
+    /** Kunci tata letak yang dipertahankan saat "Reset tampilan". */
+    val LAYOUT_KEYS: Set<Preferences.Key<*>> = setOf(HIDDEN, FAVORITES, DOCK, DOCK_INIT, USAGE, RECENT)
+}
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "te_settings")
+
+internal fun String?.toLines(): List<String> =
+    this?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
+
+internal fun List<String>.joinLines(): String = joinToString("\n")
+
+internal fun String?.toUsageMap(): Map<String, Int> = toLines().mapNotNull { line ->
+    val i = line.lastIndexOf('\t')
+    if (i <= 0) null else line.substring(0, i) to (line.substring(i + 1).toIntOrNull() ?: 0)
+}.toMap()
+
+internal fun Map<String, Int>.toUsageString(): String =
+    entries.joinToString("\n") { "${it.key}\t${it.value}" }
+
+private inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
+    if (this == null) default else runCatching { enumValueOf<T>(this) }.getOrDefault(default)
+
+class SettingsStore(context: Context) {
+    private val ds = context.applicationContext.dataStore
+
+    val settings: Flow<LauncherSettings> = ds.data
+        .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+        .map { p ->
+            val d = LauncherSettings()
+            LauncherSettings(
+                themeMode = p[Keys.THEME].toEnum(d.themeMode),
+                dynamicColor = p[Keys.DYNAMIC] ?: d.dynamicColor,
+                accentIndex = p[Keys.ACCENT] ?: d.accentIndex,
+                glassAlpha = p[Keys.GLASS_ALPHA] ?: d.glassAlpha,
+                blur = p[Keys.BLUR] ?: d.blur,
+                columns = (p[Keys.COLUMNS] ?: d.columns).coerceIn(3, 6),
+                iconSizeDp = (p[Keys.ICON_SIZE] ?: d.iconSizeDp).coerceIn(40, 72),
+                showLabels = p[Keys.SHOW_LABELS] ?: d.showLabels,
+                labelSizeSp = (p[Keys.LABEL_SIZE] ?: d.labelSizeSp).coerceIn(9, 16),
+                iconShape = p[Keys.ICON_SHAPE].toEnum(d.iconShape),
+                sortMode = p[Keys.SORT].toEnum(d.sortMode),
+                drawerGrid = p[Keys.DRAWER_GRID] ?: d.drawerGrid,
+                showSuggestions = p[Keys.SUGGESTIONS] ?: d.showSuggestions,
+                showSearchBar = p[Keys.SEARCH_BAR] ?: d.showSearchBar,
+                showClock = p[Keys.SHOW_CLOCK] ?: d.showClock,
+                showDate = p[Keys.SHOW_DATE] ?: d.showDate,
+                animations = p[Keys.ANIMATIONS] ?: d.animations,
+                doubleTap = p[Keys.DOUBLE_TAP].toEnum(d.doubleTap),
+                hidden = p[Keys.HIDDEN] ?: emptySet(),
+                favorites = p[Keys.FAVORITES].toLines(),
+                dock = p[Keys.DOCK].toLines(),
+                usage = p[Keys.USAGE].toUsageMap(),
+                recent = p[Keys.RECENT].toLines(),
+            )
+        }
+
+    suspend fun edit(block: (MutablePreferences) -> Unit) {
+        ds.edit { block(it) }
+    }
+
+    suspend fun isDockInitialized(): Boolean {
+        return ds.data.first()[Keys.DOCK_INIT] == true
+    }
+
+    /** Mengembalikan semua pengaturan tampilan ke default, tata letak aplikasi tetap. */
+    suspend fun resetAppearance() {
+        ds.edit { p ->
+            val toRemove = p.asMap().keys.filter { it !in Keys.LAYOUT_KEYS }
+            @Suppress("UNCHECKED_CAST")
+            toRemove.forEach { p.remove(it as Preferences.Key<Any>) }
+        }
+    }
+}
